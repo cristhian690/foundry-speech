@@ -1,6 +1,6 @@
 import "dotenv/config"
 import * as sdk from "microsoft-cognitiveservices-speech-sdk"
-import readline from "node:readline"
+import readline from "node:readline/promises"
 import { spawn } from "node:child_process"
 
 const { SPEECH_ENDPOINT, SPEECH_KEY, PA_LANGUAGE, MIC_DEVICE } = process.env
@@ -65,7 +65,7 @@ function evaluarPalabra(palabra){
       ],
       { stdio: ["ignore", "pipe", "pipe"] }
     )
-    
+
     let terminado = false
 
     //Función para finalizar
@@ -84,16 +84,22 @@ function evaluarPalabra(palabra){
         error.code === 'ENOENT'
           ? new Error('No se encontró FFmpeg')
           : error
-    )
+      )
     })
 
-    ffmpeg.stderr.on("data", (error) => {console.error(error) })
+    ffmpeg.stderr.on("data", (error) => { console.error(error.toString()) })
 
-    ffmpeg.stdout.on("data", () => { console.log("Habla ahora....")})
+    //Envía todo el audio a Azure
+    ffmpeg.stdout.on("data", (data) => {
+      pushStream.write(
+        data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength)
+      )
+    })
 
-    ffmpeg.stdout.once("data", (data) => {pushStream.write(data) })
+    //Solo la primera vez que llega audio
+    ffmpeg.stdout.once("data", () => { console.log("Habla ahora....") })
 
-        //El algoritmo termina solo cuando detecta que dejaste de hablar
+    //El algoritmo termina solo cuando detecta que dejaste de hablar
     recognizer.recognizeOnceAsync(
       (result) => {
         let salida
@@ -116,9 +122,14 @@ function evaluarPalabra(palabra){
               puntaje: p.PronunciationAssessment?.AccuracyScore
             }))
           }
-        }//fin valicacion sdk
+        }//fin validacion sdk
         else if (result.reason === sdk.ResultReason.NoMatch){
-          salida = { ok: false, motivo: "No se detectó la voz" }
+          //Muestra el motivo: silencio, ruido o no reconocido
+          const detalle = sdk.NoMatchDetails.fromResult(result)
+          salida = {
+            ok: false,
+            motivo: `No se detectó la voz (${sdk.NoMatchReason[detalle.reason]})`
+          }
         }
         else{
           const detalle = sdk.CancellationDetails.fromResult(result)
@@ -128,7 +139,7 @@ function evaluarPalabra(palabra){
         cerrar()
         resolve(salida)
       },//fin(result)
-      (error) =>{
+      (error) => {
         cerrar()
         reject(new Error(String(error)))
       }
@@ -150,8 +161,8 @@ function mostrarResultado(palabra, r){
     return
   }
   //El objeto salida confirma a través de "ok" que funcionó...
-  console.log(`Reconocido: ${r.reconocido}`)  
-  console.log(`Pronunciación: ${r.pronunciacion}`)  
+  console.log(`Reconocido: ${r.reconocido}`)
+  console.log(`Pronunciación: ${r.pronunciacion}`)
   console.log(`Precisión: ${r.precision}`)
   console.log(`Fluidez: ${r.fluidez}`)
   console.log(`Completitud: ${r.completitud}`)
@@ -160,7 +171,7 @@ function mostrarResultado(palabra, r){
   if (r.tipoError !== 'None') { console.log(`Tipo de error: ${r.tipoError}`) }
 
   //Fonemas... es un arreglo (queda pendiente)
-  if (r.fonemas.length > 0){  
+  if (r.fonemas.length > 0){
 
   }
 }
@@ -168,19 +179,17 @@ function mostrarResultado(palabra, r){
 async function main(){
   //Permite interactuar con la terminal (entrada/salida)
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout })
-  const resultado = []
-
+  const resultados = []
 
   console.log(`Evaluación de pronunciación Inglés`)
   console.log(`Total de palabras: ${FRUTAS.length}`)
 
-    //Mostramos una fruta a la vez y ejecutamos todo el algoritmo
+  //Mostramos una fruta a la vez y ejecutamos todo el algoritmo
   for (const palabra of FRUTAS){
     console.log(`\nPalabra: ${palabra}`)
-    const respuesta = (await rl.question("Enter para grabar, [s] para saltar, [q] para salir"))
+    const respuesta = (await rl.question("Enter para grabar, [s] para saltar, [q] para salir: "))
       .trim()
       .toLowerCase()
-
 
     if (respuesta === "q") break
     if (respuesta === "s") continue
@@ -189,18 +198,27 @@ async function main(){
     try{
       const r = await evaluarPalabra(palabra) //retorna objeto "salida"
       mostrarResultado(palabra, r)
-      if (r.ok) resultados.push({ palabra,...r })
+      if (r.ok) resultados.push({ palabra, ...r })
     }catch(e){
       console.error(e)
     }
+  }//fin for
 
-        //Resumen global => RESULTADOS
-    if (resultados.length > 0){
-      console.log("\n*** RESUMEN ***")
-      console.table(resultados)
-    }
-
+  //Resumen global => RESULTADOS
+  if (resultados.length > 0){
+    console.log("\n*** RESUMEN ***")
+    console.table(
+      resultados.map((r) => ({
+        palabra: r.palabra,
+        pronunciacion: r.pronunciacion,
+        precision: r.precision,
+        nivel: nivel(r.pronunciacion)
+      }))
+    )
   }
+
+  rl.close()
+  process.exit(0)
 }
 
 main()
