@@ -194,7 +194,11 @@ async function main(){
       console.error(e)
     }
 
-    //Resumen global => RESULTADOS
+        //Resumen global => RESULTADOS
+    if (resultados.length > 0){
+      console.log("\n*** RESUMEN ***")
+      console.table(resultados)
+    }
 
   }
 }
