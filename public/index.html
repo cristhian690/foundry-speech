@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sintetizador de voz - Foundry Speech</title>
+  <link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+  <main class="tarjeta">
+    <h1>Texto a Voz con Azure AI</h1>
+
+    <label for="texto">Texto</label>
+    <textarea id="texto" maxlength="3000" placeholder="Hola amigos, ¿cómo están?"></textarea>
+    <div class="contador" id="contador">0 / 3000</div>
+
+    <label for="voz">Voz</label>
+    <select id="voz"></select>
+
+    <div class="acciones">
+      <button id="btnGenerar">Generar audio</button>
+      <button id="btnLimpiar" type="button">Limpiar</button>
+    </div>
+
+    <div class="mensaje" id="mensaje"></div>
+
+    <section class="resultado" id="resultado">
+      <label>Resultado</label>
+      <audio id="reproductor" controls></audio>
+      <a class="boton" id="btnDescargar" download>Descargar WAV</a>
+    </section>
+  </main>
+
+  <script>
+    const MAX = 3000
+    const $texto = document.getElementById("texto")
+    const $contador = document.getElementById("contador")
+    const $voz = document.getElementById("voz")
+    const $btnGenerar = document.getElementById("btnGenerar")
+    const $btnLimpiar = document.getElementById("btnLimpiar")
+    const $mensaje = document.getElementById("mensaje")
+    const $resultado = document.getElementById("resultado")
+    const $reproductor = document.getElementById("reproductor")
+    const $btnDescargar = document.getElementById("btnDescargar")
+    let urlAudio = null
+
+    function mostrarError(texto){
+      $mensaje.textContent = texto
+      $mensaje.className = "mensaje error"
+    }
+    function ocultarError(){
+      $mensaje.className = "mensaje"
+    }
+
+    //Contador de caracteres
+    $texto.addEventListener("input", () => {
+      const n = $texto.value.length
+      $contador.textContent = `${n} / ${MAX}`
+      $contador.classList.toggle("excedido", n >= MAX)
+    })
+
+    //Cargar voces desde el servidor
+    async function cargarVoces(){
+      try{
+        const res = await fetch("/api/voces")
+        const { voces, defecto } = await res.json()
+        $voz.innerHTML = voces
+          .map((v) => `<option value="${v.id}">${v.nombre}</option>`)
+          .join("")
+        $voz.value = defecto
+      }catch{
+        mostrarError("No se pudo conectar con el servidor")
+      }
+    }
+
+    //Generar audio
+    $btnGenerar.addEventListener("click", async () => {
+      const texto = $texto.value.trim()
+      if (!texto){
+        mostrarError("Escribe un texto para generar el audio")
+        return
+      }
+
+      ocultarError()
+      $btnGenerar.disabled = true
+      $btnGenerar.textContent = "Generando..."
+
+      try{
+        const res = await fetch("/api/sintetizar", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ texto, voz: $voz.value })
+        })
+
+        if (!res.ok){
+          const { error } = await res.json().catch(() => ({}))
+          throw new Error(error || "Error al generar el audio")
+        }
+
+        const nombre = res.headers.get("X-Nombre-Archivo") || "audio.wav"
+        const blob = await res.blob()
+
+        //Liberamos el audio anterior
+        if (urlAudio) URL.revokeObjectURL(urlAudio)
+        urlAudio = URL.createObjectURL(blob)
+
+        $reproductor.src = urlAudio
+        $btnDescargar.href = urlAudio
+        $btnDescargar.download = nombre
+        $resultado.classList.add("visible")
+        $reproductor.play()
+      }catch(error){
+        mostrarError(error.message)
+      }finally{
+        $btnGenerar.disabled = false
+        $btnGenerar.textContent = "Generar audio"
+      }
+    })
+
+    //Limpiar
+    $btnLimpiar.addEventListener("click", () => {
+      $texto.value = ""
+      $texto.dispatchEvent(new Event("input"))
+      $resultado.classList.remove("visible")
+      ocultarError()
+      $texto.focus()
+    })
+
+    cargarVoces()
+  </script>
+</body>
+</html>

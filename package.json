@@ -2,8 +2,9 @@
   "name": "foundry-speech",
   "version": "1.0.0",
   "description": "",
-  "main": "index.js",
+  "main": "server.js",
   "scripts": {
+    "ui": "node --no-warnings server.js",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],
@@ -12,6 +13,7 @@
   "type": "module",
   "dependencies": {
     "dotenv": "^18.0.10",
-    "microsoft-cognitiveservices-speech-sdk": "^1.53.0"
+    "microsoft-cognitiveservices-speech-sdk": "^1.53.0",
+    "express": "^5.1.0"
   }
 }

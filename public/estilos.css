@@ -1,0 +1,57 @@
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: "Segoe UI", system-ui, sans-serif;
+  background: #0f172a;
+  color: #e2e8f0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 40px 16px;
+}
+.tarjeta {
+  width: 100%;
+  max-width: 640px;
+  background: #1e293b;
+  border: 1px solid #334155;
+  border-radius: 12px;
+  padding: 28px;
+}
+h1 { margin: 0 0 24px; font-size: 1.5rem; }
+label { display: block; font-weight: 600; margin-bottom: 6px; font-size: .9rem; }
+textarea, select {
+  width: 100%;
+  background: #0f172a;
+  color: #e2e8f0;
+  border: 1px solid #475569;
+  border-radius: 8px;
+  padding: 10px 12px;
+  font: inherit;
+}
+textarea { min-height: 160px; resize: vertical; }
+textarea:focus, select:focus { outline: 2px solid #3b82f6; border-color: transparent; }
+.contador { text-align: right; font-size: .8rem; color: #94a3b8; margin: 4px 0 16px; }
+.contador.excedido { color: #f87171; }
+.acciones { display: flex; gap: 10px; margin-top: 20px; }
+button, .boton {
+  border: none;
+  border-radius: 8px;
+  padding: 10px 18px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+#btnGenerar { background: #3b82f6; color: white; flex: 1; justify-content: center; }
+#btnGenerar:disabled { background: #475569; cursor: wait; }
+#btnLimpiar { background: transparent; color: #cbd5e1; border: 1px solid #475569; }
+.mensaje { margin-top: 16px; padding: 10px 12px; border-radius: 8px; font-size: .9rem; display: none; }
+.mensaje.error { display: block; background: #450a0a; color: #fecaca; border: 1px solid #7f1d1d; }
+.resultado { margin-top: 24px; padding-top: 20px; border-top: 1px solid #334155; display: none; }
+.resultado.visible { display: block; }
+audio { width: 100%; margin: 10px 0; }
+#btnDescargar { background: #16a34a; color: white; }
