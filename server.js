@@ -6,7 +6,7 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 
 //Lectura de .env
-const { SPEECH_ENDPOINT, SPEECH_KEY, SPEECH_VOICE, PORT } = process.env
+const { SPEECH_ENDPOINT, SPEECH_KEY, SPEECH_VOICE, SPEECH_LANGUAGE, PORT } = process.env
 
 if (!SPEECH_ENDPOINT || !SPEECH_KEY){
   console.error("Faltan definir parámetros de Foundry AI, verifique .env")
@@ -29,6 +29,11 @@ const VOCES = [
   { id: "en-US-GuyNeural", nombre: "Guy (EE. UU., hombre)" }
 ]
 const VOZ_DEFECTO = SPEECH_VOICE || "es-ES-XimenaNeural"
+
+//Idiomas para la transcripción (WAV => Texto)
+const IDIOMAS = ["es-PE", "es-ES", "es-MX", "en-US"]
+const IDIOMA_DEFECTO = IDIOMAS.includes(SPEECH_LANGUAGE) ? SPEECH_LANGUAGE : "es-PE"
+const MAX_MB_WAV = 25
 
 if (!fs.existsSync(CARPETA_SALIDAS)) fs.mkdirSync(CARPETA_SALIDAS)
 
@@ -58,6 +63,63 @@ function sintetizar(texto, voz){
       reject(new Error(String(error)))
     })
   })
+}
+
+//Transcribe un WAV (en memoria) y devuelve el texto reconocido
+function transcribir(audio, idioma){
+  return new Promise((resolve, reject) => {
+    const speechConfig = sdk.SpeechConfig.fromEndpoint(
+      new URL(SPEECH_ENDPOINT), SPEECH_KEY
+    )
+    speechConfig.speechRecognitionLanguage = idioma
+
+    const audioConfig = sdk.AudioConfig.fromWavFileInput(audio)
+    const recognizer = new sdk.SpeechRecognizer(speechConfig, audioConfig)
+
+    const fragmentos = []
+    let finalizado = false
+
+    const finalizar = (error) => {
+      if (finalizado) return
+      finalizado = true
+      recognizer.stopContinuousRecognitionAsync(() => {
+        recognizer.close()
+        error ? reject(error) : resolve(fragmentos.join(" "))
+      }, () => {
+        recognizer.close()
+        error ? reject(error) : resolve(fragmentos.join(" "))
+      })
+    }
+
+    //Cada frase reconocida se va acumulando
+    recognizer.recognized = (_sender, e) => {
+      if (e.result.reason === sdk.ResultReason.RecognizedSpeech && e.result.text){
+        fragmentos.push(e.result.text)
+      }
+    }
+
+    //Cancelado: por error o porque terminó el archivo
+    recognizer.canceled = (_sender, e) => {
+      if (e.reason === sdk.CancellationReason.Error){
+        finalizar(new Error(e.errorDetails || "Error en el reconocimiento"))
+      }else{
+        finalizar()
+      }
+    }
+
+    recognizer.sessionStopped = () => finalizar()
+
+    recognizer.startContinuousRecognitionAsync(() => {}, (error) => {
+      finalizar(new Error(String(error)))
+    })
+  })
+}
+
+//Valida que sea un WAV PCM (cabecera RIFF....WAVE)
+function esWav(buffer){
+  return buffer.length > 44 &&
+    buffer.toString("ascii", 0, 4) === "RIFF" &&
+    buffer.toString("ascii", 8, 12) === "WAVE"
 }
 
 const app = express()
@@ -103,6 +165,49 @@ app.post("/api/sintetizar", async (req, res) => {
     console.error("Error en el servicio:", error.message)
     res.status(500).json({ error: error.message })
   }
+})
+
+//Lista de idiomas
+app.get("/api/idiomas", (_req, res) => {
+  res.json({ idiomas: IDIOMAS, defecto: IDIOMA_DEFECTO })
+})
+
+//WAV => Texto (el archivo llega como binario en el body)
+app.post(
+  "/api/transcribir",
+  express.raw({ type: () => true, limit: `${MAX_MB_WAV}mb` }),
+  async (req, res) => {
+    const idioma = String(req.query.idioma ?? IDIOMA_DEFECTO)
+    const audio = req.body
+
+    if (!Buffer.isBuffer(audio) || audio.length === 0){
+      return res.status(400).json({ error: "Selecciona un archivo WAV" })
+    }
+    if (!esWav(audio)){
+      return res.status(400).json({ error: "El archivo no es un WAV válido" })
+    }
+    if (!IDIOMAS.includes(idioma)){
+      return res.status(400).json({ error: "Idioma no válido" })
+    }
+
+    try{
+      const texto = await transcribir(audio, idioma)
+      console.log(`Transcripción (${idioma}): ${texto.length} caracteres`)
+      res.json({ texto })
+    }catch(error){
+      console.error("Error en la transcripción:", error.message)
+      res.status(500).json({ error: error.message })
+    }
+  }
+)
+
+//Error de tamaño de archivo
+app.use((error, _req, res, _next) => {
+  if (error.type === "entity.too.large"){
+    return res.status(413).json({ error: `El archivo supera los ${MAX_MB_WAV} MB` })
+  }
+  console.error(error)
+  res.status(500).json({ error: "Error interno del servidor" })
 })
 
 const puerto = Number(PORT) || 3000

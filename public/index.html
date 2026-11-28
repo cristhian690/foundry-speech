@@ -3,54 +3,109 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Sintetizador de voz - Foundry Speech</title>
+  <title>Voz y Texto con Azure AI</title>
   <link rel="stylesheet" href="estilos.css">
 </head>
 <body>
   <main class="tarjeta">
-    <h1>Texto a Voz con Azure AI</h1>
+    <h1>Voz y Texto con Azure AI</h1>
 
-    <label for="texto">Texto</label>
-    <textarea id="texto" maxlength="3000" placeholder="Hola amigos, ¿cómo están?"></textarea>
-    <div class="contador" id="contador">0 / 3000</div>
+    <!-- Pestañas -->
+    <nav class="pestanas">
+      <button class="pestana activa" data-panel="panelSintesis">Texto → WAV</button>
+      <button class="pestana" data-panel="panelTranscripcion">WAV → Texto</button>
+    </nav>
 
-    <label for="voz">Voz</label>
-    <select id="voz"></select>
+    <!-- PANEL 1: Texto => WAV -->
+    <section class="panel activo" id="panelSintesis">
+      <label for="texto">Texto</label>
+      <textarea id="texto" maxlength="3000" placeholder="Hola amigos, ¿cómo están?"></textarea>
+      <div class="contador" id="contador">0 / 3000</div>
 
-    <div class="acciones">
-      <button id="btnGenerar">Generar audio</button>
-      <button id="btnLimpiar" type="button">Limpiar</button>
-    </div>
+      <label for="voz">Voz</label>
+      <select id="voz"></select>
 
-    <div class="mensaje" id="mensaje"></div>
+      <div class="acciones">
+        <button class="btn-principal" id="btnGenerar">Generar audio</button>
+        <button class="btn-secundario" id="btnLimpiar" type="button">Limpiar</button>
+      </div>
 
-    <section class="resultado" id="resultado">
-      <label>Resultado</label>
-      <audio id="reproductor" controls></audio>
-      <a class="boton" id="btnDescargar" download>Descargar WAV</a>
+      <div class="mensaje" id="mensaje"></div>
+
+      <section class="resultado" id="resultado">
+        <label>Resultado</label>
+        <audio id="reproductor" controls></audio>
+        <a class="boton btn-exito" id="btnDescargar" download>Descargar WAV</a>
+      </section>
+    </section>
+
+    <!-- PANEL 2: WAV => Texto -->
+    <section class="panel" id="panelTranscripcion">
+      <label>Archivo WAV</label>
+      <label class="zona-archivo" id="zonaArchivo" for="archivo">
+        <input type="file" id="archivo" accept=".wav,audio/wav">
+        <span id="nombreSeleccionado">Haz clic o arrastra aquí un archivo .wav</span>
+      </label>
+      <audio id="previsualizacion" controls hidden></audio>
+
+      <label for="idioma">Idioma del audio</label>
+      <select id="idioma"></select>
+
+      <div class="acciones">
+        <button class="btn-principal" id="btnTranscribir">Transcribir</button>
+        <button class="btn-secundario" id="btnLimpiarWav" type="button">Limpiar</button>
+      </div>
+
+      <div class="mensaje" id="mensajeWav"></div>
+
+      <section class="resultado" id="resultadoWav">
+        <label for="transcripcion">Texto reconocido</label>
+        <textarea id="transcripcion" readonly></textarea>
+        <div class="acciones">
+          <button class="btn-exito" id="btnCopiar" type="button">Copiar texto</button>
+        </div>
+      </section>
     </section>
   </main>
 
   <script>
     const MAX = 3000
-    const $texto = document.getElementById("texto")
-    const $contador = document.getElementById("contador")
-    const $voz = document.getElementById("voz")
-    const $btnGenerar = document.getElementById("btnGenerar")
-    const $btnLimpiar = document.getElementById("btnLimpiar")
-    const $mensaje = document.getElementById("mensaje")
-    const $resultado = document.getElementById("resultado")
-    const $reproductor = document.getElementById("reproductor")
-    const $btnDescargar = document.getElementById("btnDescargar")
-    let urlAudio = null
+    const NOMBRES_IDIOMA = {
+      "es-PE": "Español (Perú)",
+      "es-ES": "Español (España)",
+      "es-MX": "Español (México)",
+      "en-US": "Inglés (EE. UU.)"
+    }
+    const $ = (id) => document.getElementById(id)
 
-    function mostrarError(texto){
-      $mensaje.textContent = texto
-      $mensaje.className = "mensaje error"
+    function mostrarError($el, texto){
+      $el.textContent = texto
+      $el.className = "mensaje error"
     }
-    function ocultarError(){
-      $mensaje.className = "mensaje"
+    function ocultarError($el){
+      $el.className = "mensaje"
     }
+
+  
+    document.querySelectorAll(".pestana").forEach(($btn) => {
+      $btn.addEventListener("click", () => {
+        document.querySelectorAll(".pestana").forEach((b) => b.classList.remove("activa"))
+        document.querySelectorAll(".panel").forEach((p) => p.classList.remove("activo"))
+        $btn.classList.add("activa")
+        $($btn.dataset.panel).classList.add("activo")
+      })
+    })
+
+    
+    const $texto = $("texto")
+    const $contador = $("contador")
+    const $voz = $("voz")
+    const $btnGenerar = $("btnGenerar")
+    const $mensaje = $("mensaje")
+    const $resultado = $("resultado")
+    const $reproductor = $("reproductor")
+    const $btnDescargar = $("btnDescargar")
+    let urlAudio = null
 
     //Contador de caracteres
     $texto.addEventListener("input", () => {
@@ -59,17 +114,25 @@
       $contador.classList.toggle("excedido", n >= MAX)
     })
 
-    //Cargar voces desde el servidor
-    async function cargarVoces(){
+    //Cargar voces e idiomas desde el servidor
+    async function cargarOpciones(){
       try{
-        const res = await fetch("/api/voces")
-        const { voces, defecto } = await res.json()
+        const [resVoces, resIdiomas] = await Promise.all([
+          fetch("/api/voces"), fetch("/api/idiomas")
+        ])
+        const { voces, defecto } = await resVoces.json()
         $voz.innerHTML = voces
           .map((v) => `<option value="${v.id}">${v.nombre}</option>`)
           .join("")
         $voz.value = defecto
+
+        const idiomas = await resIdiomas.json()
+        $("idioma").innerHTML = idiomas.idiomas
+          .map((i) => `<option value="${i}">${NOMBRES_IDIOMA[i] || i}</option>`)
+          .join("")
+        $("idioma").value = idiomas.defecto
       }catch{
-        mostrarError("No se pudo conectar con el servidor")
+        mostrarError($mensaje, "No se pudo conectar con el servidor")
       }
     }
 
@@ -77,11 +140,11 @@
     $btnGenerar.addEventListener("click", async () => {
       const texto = $texto.value.trim()
       if (!texto){
-        mostrarError("Escribe un texto para generar el audio")
+        mostrarError($mensaje, "Escribe un texto para generar el audio")
         return
       }
 
-      ocultarError()
+      ocultarError($mensaje)
       $btnGenerar.disabled = true
       $btnGenerar.textContent = "Generando..."
 
@@ -110,23 +173,115 @@
         $resultado.classList.add("visible")
         $reproductor.play()
       }catch(error){
-        mostrarError(error.message)
+        mostrarError($mensaje, error.message)
       }finally{
         $btnGenerar.disabled = false
         $btnGenerar.textContent = "Generar audio"
       }
     })
 
-    //Limpiar
-    $btnLimpiar.addEventListener("click", () => {
+    $("btnLimpiar").addEventListener("click", () => {
       $texto.value = ""
       $texto.dispatchEvent(new Event("input"))
       $resultado.classList.remove("visible")
-      ocultarError()
+      ocultarError($mensaje)
       $texto.focus()
     })
 
-    cargarVoces()
+    // PANEL 2 WAV Texto
+    const $archivo = $("archivo")
+    const $zonaArchivo = $("zonaArchivo")
+    const $nombreSeleccionado = $("nombreSeleccionado")
+    const $previsualizacion = $("previsualizacion")
+    const $btnTranscribir = $("btnTranscribir")
+    const $mensajeWav = $("mensajeWav")
+    const $resultadoWav = $("resultadoWav")
+    const $transcripcion = $("transcripcion")
+    let archivoWav = null
+    let urlPrevia = null
+
+    function seleccionarArchivo(archivo){
+      if (!archivo) return
+      if (!archivo.name.toLowerCase().endsWith(".wav")){
+        mostrarError($mensajeWav, "Solo se aceptan archivos .wav")
+        return
+      }
+      ocultarError($mensajeWav)
+      archivoWav = archivo
+      $nombreSeleccionado.textContent = `${archivo.name} (${(archivo.size / 1024).toFixed(0)} KB)`
+      $zonaArchivo.classList.add("con-archivo")
+
+      if (urlPrevia) URL.revokeObjectURL(urlPrevia)
+      urlPrevia = URL.createObjectURL(archivo)
+      $previsualizacion.src = urlPrevia
+      $previsualizacion.hidden = false
+    }
+
+    $archivo.addEventListener("change", () => seleccionarArchivo($archivo.files[0]))
+
+    //Arrastrar y soltar
+    $zonaArchivo.addEventListener("dragover", (e) => {
+      e.preventDefault()
+      $zonaArchivo.classList.add("arrastrando")
+    })
+    $zonaArchivo.addEventListener("dragleave", () => $zonaArchivo.classList.remove("arrastrando"))
+    $zonaArchivo.addEventListener("drop", (e) => {
+      e.preventDefault()
+      $zonaArchivo.classList.remove("arrastrando")
+      seleccionarArchivo(e.dataTransfer.files[0])
+    })
+
+    //Transcribir
+    $btnTranscribir.addEventListener("click", async () => {
+      if (!archivoWav){
+        mostrarError($mensajeWav, "Selecciona un archivo WAV")
+        return
+      }
+
+      ocultarError($mensajeWav)
+      $btnTranscribir.disabled = true
+      $btnTranscribir.textContent = "Transcribiendo..."
+
+      try{
+        const idioma = encodeURIComponent($("idioma").value)
+        const res = await fetch(`/api/transcribir?idioma=${idioma}`, {
+          method: "POST",
+          headers: { "Content-Type": "audio/wav" },
+          body: archivoWav
+        })
+
+        const datos = await res.json().catch(() => ({}))
+        if (!res.ok) throw new Error(datos.error || "Error al transcribir")
+
+        $transcripcion.value = datos.texto || "No se reconoció voz en el audio"
+        $resultadoWav.classList.add("visible")
+      }catch(error){
+        mostrarError($mensajeWav, error.message)
+      }finally{
+        $btnTranscribir.disabled = false
+        $btnTranscribir.textContent = "Transcribir"
+      }
+    })
+
+    $("btnCopiar").addEventListener("click", async () => {
+      await navigator.clipboard.writeText($transcripcion.value)
+      $("btnCopiar").textContent = "¡Copiado!"
+      setTimeout(() => { $("btnCopiar").textContent = "Copiar texto" }, 1500)
+    })
+
+    $("btnLimpiarWav").addEventListener("click", () => {
+      archivoWav = null
+      $archivo.value = ""
+      $nombreSeleccionado.textContent = "Haz clic o arrastra aquí un archivo .wav"
+      $zonaArchivo.classList.remove("con-archivo")
+      $previsualizacion.hidden = true
+      $previsualizacion.removeAttribute("src")
+      $transcripcion.value = ""
+      $resultadoWav.classList.remove("visible")
+      ocultarError($mensajeWav)
+    })
+
+    cargarOpciones()
   </script>
 </body>
 </html>

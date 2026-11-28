@@ -46,12 +46,47 @@ button, .boton {
   align-items: center;
   gap: 6px;
 }
-#btnGenerar { background: #3b82f6; color: white; flex: 1; justify-content: center; }
-#btnGenerar:disabled { background: #475569; cursor: wait; }
-#btnLimpiar { background: transparent; color: #cbd5e1; border: 1px solid #475569; }
+.btn-principal { background: #3b82f6; color: white; flex: 1; justify-content: center; }
+.btn-principal:disabled { background: #475569; cursor: wait; }
+.btn-secundario { background: transparent; color: #cbd5e1; border: 1px solid #475569; }
+.btn-exito { background: #16a34a; color: white; }
 .mensaje { margin-top: 16px; padding: 10px 12px; border-radius: 8px; font-size: .9rem; display: none; }
 .mensaje.error { display: block; background: #450a0a; color: #fecaca; border: 1px solid #7f1d1d; }
 .resultado { margin-top: 24px; padding-top: 20px; border-top: 1px solid #334155; display: none; }
 .resultado.visible { display: block; }
 audio { width: 100%; margin: 10px 0; }
-#btnDescargar { background: #16a34a; color: white; }
+
+/* Pestañas */
+.pestanas { display: flex; gap: 4px; margin-bottom: 24px; border-bottom: 1px solid #334155; }
+.pestana {
+  background: transparent;
+  color: #94a3b8;
+  border-radius: 8px 8px 0 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+.pestana:hover { color: #e2e8f0; }
+.pestana.activa { color: #e2e8f0; border-bottom-color: #3b82f6; }
+.panel { display: none; }
+.panel.activo { display: block; }
+
+/* Subir archivo */
+.zona-archivo {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 90px;
+  padding: 16px;
+  margin-bottom: 12px;
+  border: 2px dashed #475569;
+  border-radius: 8px;
+  color: #94a3b8;
+  font-weight: 400;
+  text-align: center;
+  cursor: pointer;
+}
+.zona-archivo:hover, .zona-archivo.arrastrando { border-color: #3b82f6; color: #e2e8f0; }
+.zona-archivo.con-archivo { border-style: solid; border-color: #16a34a; color: #e2e8f0; }
+.zona-archivo input { display: none; }
+#idioma { margin-top: 4px; }
+#transcripcion { min-height: 120px; }
